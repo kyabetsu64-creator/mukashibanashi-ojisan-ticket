@@ -172,6 +172,28 @@
             </button>
         </div>
 
+        <!-- 使い切り時のみトップ画面に表示される「おかわり」ボタン＆クーポンコード入力欄 -->
+        <div id="okawariSection" class="w-full mt-4 px-4 hidden">
+            <button id="okawariToggleButton" onclick="toggleCouponInput()" class="w-full py-3 bg-gradient-to-r from-red-700 to-amber-800 hover:from-red-800 hover:to-amber-900 text-amber-50 font-bold rounded-xl shadow-md transform active:scale-95 transition-all text-sm font-kurenaido tracking-wider">
+                新しい昔話券をおかわりする
+            </button>
+
+            <div id="couponInputBox" class="mt-3 p-3.5 bg-white/90 rounded-xl border border-amber-900/20 shadow-sm hidden">
+                <label for="couponCodeInput" class="block text-xs font-bold text-amber-950 mb-1.5">
+                    クーポンコードを入力してください
+                </label>
+                <div class="flex gap-2">
+                    <input type="text" id="couponCodeInput" inputmode="numeric" maxlength="10" placeholder="クーポンコード" class="flex-1 px-3 py-2 text-sm bg-amber-50 border border-amber-900/20 rounded-lg focus:outline-none focus:border-amber-700 font-mono">
+                    <button onclick="reissueTicketsWithCoupon()" class="px-4 py-2 bg-amber-800 hover:bg-amber-900 text-amber-50 font-bold rounded-lg text-xs whitespace-nowrap transition-colors">
+                        再発行
+                    </button>
+                </div>
+                <p id="couponErrorMsg" class="text-[11px] text-red-700 font-bold mt-1.5 hidden">
+                    クーポンコードが正しくありません。
+                </p>
+            </div>
+        </div>
+
         <!-- 履歴・スタンプ帳へのアコーディオン風トグル -->
         <div class="w-full mt-4">
             <details id="historyDetails" class="group bg-white/60 rounded-xl border border-amber-900/10 overflow-hidden shadow-sm">
@@ -245,23 +267,10 @@
         </div>
     </div>
 
-    <!-- 10枚使い切り・コンプリートモーダル -->
-    <div id="completeModal" class="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden opacity-0 transition-opacity duration-300">
-        <div class="bg-amber-50 border-4 border-amber-800 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
-            <div class="text-4xl mb-2">🎉</div>
-            <h3 class="text-xl font-bold text-amber-950 font-kurenaido mb-2">十枚すべて使い切りました！</h3>
-            <p class="text-xs text-amber-900/80 mb-5 leading-relaxed">
-                おじさんとの昔話はいかがでしたか？<br>新しく十枚綴りをおかわりしますか？
-            </p>
-            <button onclick="resetAllTickets()" class="w-full py-3 bg-gradient-to-r from-amber-700 to-orange-700 text-white font-bold rounded-xl text-sm shadow-md font-kurenaido tracking-wider">
-                新しいたぬきの券を発行する（おかわり）
-            </button>
-        </div>
-    </div>
-
     <script>
         // 状態管理
         const TOTAL_TICKETS = 10;
+        const COUPON_CODE = '1230';
         const STORAGE_KEY = 'mukashibanashi_ojisan_state_v1';
         let appState = {
             remaining: TOTAL_TICKETS,
@@ -322,6 +331,10 @@
             const stampCountLabel = document.getElementById('stampCountLabel');
             const useButton = document.getElementById('useButton');
             const ticketWrapper = document.getElementById('ticketWrapper');
+            const okawariSection = document.getElementById('okawariSection');
+            const couponInputBox = document.getElementById('couponInputBox');
+            const couponErrorMsg = document.getElementById('couponErrorMsg');
+            const couponCodeInput = document.getElementById('couponCodeInput');
 
             const usedCount = Math.min(TOTAL_TICKETS, appState.history.length);
             countDisplay.textContent = `${appState.remaining} / ${TOTAL_TICKETS} 枚`;
@@ -333,6 +346,7 @@
                 useButton.classList.add('opacity-50', 'cursor-not-allowed');
                 useButton.textContent = 'すべての券を使い切りました';
                 ticketWrapper.style.opacity = '0.4';
+                okawariSection.classList.remove('hidden');
             } else {
                 useButton.disabled = false;
                 useButton.classList.remove('opacity-50', 'cursor-not-allowed');
@@ -341,9 +355,39 @@
                     この券を1枚使う！
                 `;
                 ticketWrapper.style.opacity = '1';
+                okawariSection.classList.add('hidden');
+                couponInputBox.classList.add('hidden');
+                couponErrorMsg.classList.add('hidden');
+                if (couponCodeInput) couponCodeInput.value = '';
             }
 
             renderHistory();
+        }
+
+        // クーポン入力欄の表示切り替え
+        function toggleCouponInput() {
+            const couponInputBox = document.getElementById('couponInputBox');
+            const couponErrorMsg = document.getElementById('couponErrorMsg');
+            const couponCodeInput = document.getElementById('couponCodeInput');
+            couponInputBox.classList.toggle('hidden');
+            couponErrorMsg.classList.add('hidden');
+            if (!couponInputBox.classList.contains('hidden') && couponCodeInput) {
+                couponCodeInput.focus();
+            }
+        }
+
+        // クーポンコード検証して再発行
+        function reissueTicketsWithCoupon() {
+            const couponCodeInput = document.getElementById('couponCodeInput');
+            const couponErrorMsg = document.getElementById('couponErrorMsg');
+            const enteredCode = (couponCodeInput.value || '').trim();
+
+            if (enteredCode === COUPON_CODE) {
+                couponErrorMsg.classList.add('hidden');
+                resetAllTickets();
+            } else {
+                couponErrorMsg.classList.remove('hidden');
+            }
         }
 
         // 履歴一覧の描画
@@ -418,12 +462,6 @@
 
                 triggerConfetti();
                 openSuccessModal(dateStr);
-
-                if (appState.remaining === 0) {
-                    setTimeout(() => {
-                        openCompleteModal();
-                    }, 1200);
-                }
             }, 600);
         }
 
@@ -452,27 +490,13 @@
             }, 300);
         }
 
-        // コンプリートモーダルを開く
-        function openCompleteModal() {
-            const modal = document.getElementById('completeModal');
-            modal.classList.remove('hidden');
-            setTimeout(() => {
-                modal.classList.remove('opacity-0');
-            }, 10);
-        }
-
         // すべてリセット（おかわり）
         function resetAllTickets() {
             appState.remaining = TOTAL_TICKETS;
             appState.history = [];
             saveData();
             updateUI();
-
-            const modal = document.getElementById('completeModal');
-            modal.classList.add('opacity-0');
-            setTimeout(() => {
-                modal.classList.add('hidden');
-            }, 300);
+            triggerConfetti();
         }
 
         // 紙吹雪エフェクト
